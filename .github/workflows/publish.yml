@@ -1,0 +1,205 @@
+name: publish
+
+on:
+  push:
+    branches:
+      - main
+  # Kept alongside the push trigger so a failed publish can be retried without an empty
+  # commit, and so a publish can be made deliberately.
+  workflow_dispatch:
+
+# A newer commit on main should win the race for `latest` rather than queue behind an older
+# one that would overwrite it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Publishing `latest` unconditionally means a broken commit becomes the image everyone
+  # pulls. The tests take seconds; the gate is worth it.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needed on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -count=1
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required to push to GHCR with the built-in token.
+      packages: write
+
+    outputs:
+      version: ${{ steps.sha.outputs.short }}
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # Only needed for the final alpine stage's apk step, which is the one thing that runs
+      # on the target architecture. The Go build is pinned to $BUILDPLATFORM and
+      # cross-compiles, so nothing expensive happens under emulation.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Sign in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          # No secret to configure: the automatic token can write packages for this repo.
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Short SHA
+        id: sha
+        run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          # `v1` is this line of curiositycat, fixes included: what a deployment pins to. A change that
+          # breaks the services asking it goes out as `v2`, and leaves `v1` alone.
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:v1
+          build-args: |
+            VERSION=${{ steps.sha.outputs.short }}
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # Keeps the package listing to one real platform instead of adding an
+          # "unknown/unknown" attestation entry beside it.
+          provenance: false
+
+      # A step on this job rather than a job of its own, so it reuses the GHCR login above: a fresh
+      # package is private, and a separate job would fail to pull its own image.
+      #
+      # The solution is found with the recipe of docs/challenge.md rather than the page's script,
+      # which the tests run.
+      - name: Smoke-test the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:latest
+        run: |
+          set -euo pipefail
+
+          docker run --rm "$IMAGE" version
+          if docker run --rm -e CURIOSITYCAT_KEY=short "$IMAGE"; then
+            echo "it started with a key that is too short"; exit 1
+          fi
+
+          docker run -d --name curiositycat -e CURIOSITYCAT_KEY="$(openssl rand -hex 32)" -e CURIOSITYCAT_DIFFICULTY=4 -p 8080:80 "$IMAGE"
+          for _ in $(seq 30); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec curiositycat curiositycat healthcheck
+
+          ask() {
+            uri=$1; shift
+            curl -sS --max-time 10 -i -X POST http://127.0.0.1:8080/check -A "Mozilla/5.0 Firefox/140.0" \
+              -H "X-Forwarded-Uri: $uri" -H "X-Forwarded-Host: example.com" \
+              -H "X-Forwarded-For: 203.0.113.7" -H "X-Forwarded-Proto: https" "$@" | tr -d '\r'
+          }
+
+          page=$(ask /page)
+          grep -q '^Curiositycat-Verdict: challenge' <<<"$page"
+          challenge=$(printf '%s' "$page" | sed -n 's/.*data-challenge="\([^"]*\)".*/\1/p')
+
+          grep -q 'Ça arrive' <<<"$(ask /page -H "X-Curiositycat-Text: %C3%87a%20arrive")"
+
+          nonce=0 nonces=()
+          while [ "${#nonces[@]}" -lt 16 ]; do
+            if [[ $(printf %s "$challenge:$nonce" | sha256sum) == 0* ]]; then nonces+=("$nonce"); fi
+            nonce=$((nonce + 1))
+            if [ "$nonce" -gt 5000 ]; then echo "not solved in 5000 tries"; exit 1; fi
+          done
+          answer=$(ask /page -H "X-Curiositycat-Challenge: $challenge:$(IFS=,; echo "${nonces[*]}")")
+          grep -q '^Curiositycat-Verdict: solved' <<<"$answer"
+          pass=$(printf '%s' "$answer" | sed -n 's/^Set-Cookie: \([^;]*\);.*/\1/p')
+
+          grep -q '^Curiositycat-Verdict: pass' <<<"$(ask /page -b "$pass")"
+          # Another address, same cookie. curl sends both headers, and the last is the nearest hop.
+          grep -q '^Curiositycat-Verdict: challenge' <<<"$(ask /page -b "$pass" -H "X-Forwarded-For: 203.0.113.8")"
+
+          docker rm -f curiositycat >/dev/null
+
+  # A job of its own rather than steps on `publish`, because a failing `test` *skips*
+  # `publish` rather than failing it, and a step in a job that never starts cannot report
+  # that it never started. This one runs either way and reads the results off `needs`.
+  notify:
+    needs:
+      - test
+      - publish
+    # Not always(): cancel-in-progress means a newer push kills the run in flight, and being
+    # told that a commit you just superseded was cancelled is noise.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # Nothing is checked out: a composite action referenced across repositories is fetched by
+    # the runner and finds its own script through github.action_path.
+    permissions: {}
+
+    # The secrets context is not available to `if`, so the presence check goes through env.
+    # Without this, a repo that has not set the secrets yet gets a red run on every push — a
+    # broken notifier should not look like a broken build.
+    env:
+      NOTIFIO_HOST: ${{ secrets.NOTIFIO_HOST }}
+      NOTIFIO_TOKEN: ${{ secrets.NOTIFIO_TOKEN }}
+      CONFIGURED: ${{ secrets.NOTIFIO_HOST != '' && secrets.NOTIFIO_TOKEN != '' }}
+
+    steps:
+      # A token is issued for one channel, and the channel decides where the message lands.
+      - name: Notify on success
+        if: ${{ env.CONFIGURED == 'true' && needs.publish.result == 'success' }}
+        uses: reeywhaar/notifio/ghactions/notify@main
+        with:
+          host: ${{ env.NOTIFIO_HOST }}
+          token: ${{ env.NOTIFIO_TOKEN }}
+          subject: "${{ github.repository }} published"
+          body-type: md
+          body: |
+            🔔 Published `ghcr.io/${{ github.repository }}:latest` and `:v1`
+
+            - version `${{ needs.publish.outputs.version }}` by ${{ github.actor }}
+            - [${{ github.sha }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
+
+      - name: Notify on failure
+        if: ${{ env.CONFIGURED == 'true' && needs.publish.result != 'success' }}
+        uses: reeywhaar/notifio/ghactions/notify@main
+        with:
+          host: ${{ env.NOTIFIO_HOST }}
+          token: ${{ env.NOTIFIO_TOKEN }}
+          # Which half broke is the first thing worth knowing: a failing test means the
+          # commit is bad, a failing publish means the commit is fine and the build is not.
+          subject: "${{ github.repository }} ${{ needs.test.result != 'success' && 'tests failed' || 'publish failed' }}"
+          body-type: md
+          body: |
+            ❌ ${{ needs.test.result != 'success' && 'Tests failed' || 'Publish failed' }}, by ${{ github.actor }}
+
+            - [${{ github.sha }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
+            - [view the run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})

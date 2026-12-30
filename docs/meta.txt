@@ -1,0 +1,16 @@
+# What the documentation was last checked against.
+#
+# Each line is a document, the commit it was brought up to date with, and the date. To find what
+# has happened since:
+#
+#     git log <commit>..HEAD
+#
+# Update the line in the same commit that updates the document.
+
+readme         (unreleased)  2026-12-31
+setup          (unreleased)  2026-12-31
+check          (unreleased)  2026-12-31
+challenge      (unreleased)  2026-12-31
+deploy         (unreleased)  2026-12-31
+stack          (unreleased)  2026-12-31
+conventions    (unreleased)  2026-12-31

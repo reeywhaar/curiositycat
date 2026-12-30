@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<link rel="icon" href="data:,">
+<style>
+  /* After Steinlen's poster for Le Chat Noir: ochre, black, and one red. */
+  :root {
+    color-scheme: light dark;
+    --wall: light-dark(#eeb53a, #16130f); --halo: light-dark(#f7d783, #d8982a); --on-wall: light-dark(#17120d, #f2e6cb);
+    --paper: light-dark(#fffaf0, #f3e8cf); --ink: #17120d; --faded: #6d6150; --red: #ad2a1b;
+    --display: Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", Georgia, serif;
+    --text: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--wall); color: var(--on-wall); font: 17px/1.5 var(--text); overflow-x: hidden; }
+  main { width: min(640px, 100% - 32px); margin: 0 auto; padding: 56px 0 72px; }
+  p { margin: 0; }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  .cat { position: relative; display: block; width: min(460px, 100%); margin: 0 auto -26px; overflow: visible; }
+  .halo { fill: var(--halo); }
+  .tail { fill: none; stroke: var(--ink); stroke-width: 17; stroke-linecap: round; transform-origin: 372px 200px; animation: swish 5s ease-in-out infinite; }
+  .whiskers { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
+  .eye { transform-box: fill-box; transform-origin: center; animation: blink 6.5s infinite; }
+  @keyframes swish { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(7deg); } }
+  @keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(.06); } }
+
+  .pass { position: relative; color: var(--ink); filter: drop-shadow(0 18px 28px rgb(40 20 0 / .22)); }
+  .paws { position: absolute; z-index: 1; top: -9px; left: 50%; width: min(460px, 100%); translate: -50% 0; }
+  .face, .stub { background: var(--paper); --r: 11px; mask: radial-gradient(circle var(--r) at 0 var(--y), #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% var(--y), #0000 97%, #000) 100% 0 / 51% 100% no-repeat; }
+  .face { --y: 100%; border-radius: 6px 6px 0 0; padding: clamp(52px, 11vw, 64px) clamp(24px, 7vw, 48px) 32px; }
+  .stub { --y: 0; border-radius: 0 0 6px 6px; padding: 0 clamp(24px, 7vw, 48px) 28px; transform-origin: 0 0; }
+  .stub::before { content: ""; display: block; margin: 0 -8px 26px; border-top: 2px dotted #cbbd9f; }
+  .torn .stub { transition: transform .45s cubic-bezier(.5, 0, .9, .5), opacity .45s ease-in; transform: translateY(90px) rotate(9deg); opacity: 0; }
+
+  .stamp { float: right; width: clamp(78px, 20vw, 124px); margin: -6px -10px 8px 14px; rotate: 11deg; shape-outside: circle(); color: var(--red); opacity: .86; mix-blend-mode: multiply; }
+  .stamp text { font: 600 13.2px var(--text); letter-spacing: 1.9px; fill: currentColor; }
+  h1 { margin: 0 0 18px; font: 400 clamp(56px, 14.5vw, 98px)/.92 var(--display); letter-spacing: -.035em; text-wrap: balance; }
+  h1.long { font-size: clamp(44px, 10vw, 68px); }
+  .lead { max-width: 38ch; font-size: 18px; clear: left; }
+  .lead code { overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 24px; margin: 32px 0 0; clear: both; }
+  dt { color: var(--faded); font-size: 14px; }
+  dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  dd small { display: block; font-size: 14px; font-weight: 400; }
+  .tear { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+  .tear p { color: var(--faded); font-size: 15px; }
+
+  button { font: 600 16px var(--text); padding: 11px 20px; border: 0; border-radius: 3px; background: var(--ink); color: var(--paper); cursor: pointer; transition: background .15s; }
+  button:hover { background: var(--red); }
+  .try { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 36px 40px; margin-top: 64px; }
+  .try h2 { margin: 0 0 8px; font: 400 30px/1.1 var(--display); letter-spacing: -.015em; }
+  .try section { border-top: 1.5px solid; padding-top: 14px; }
+  .try p { font-size: 15.5px; margin-top: 10px; }
+  .row { display: flex; gap: 14px; align-items: end; }
+  .row input { flex: 1; min-width: 0; padding: 7px 0; border: 0; border-bottom: 1.5px solid; border-radius: 0; background: none; color: inherit; font: 17px var(--text); }
+  .row input:focus-visible { outline: 0; border-bottom-width: 3px; padding-bottom: 5.5px; }
+  .row button { background: var(--on-wall); color: var(--wall); }
+  .row button:hover { background: var(--red); color: #fff; }
+  code { font: .86em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .try code { display: block; overflow-wrap: anywhere; }
+  .home { display: inline-block; margin-top: 40px; }
+  @media (prefers-reduced-motion: reduce) { .tail, .eye { animation: none; } .torn .stub { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+<svg class="cat" viewBox="0 0 460 204" aria-hidden="true">
+  <circle class="halo" cx="230" cy="142" r="196"/>
+  <path class="tail" d="M372 214C380 172 424 158 404 118C394 98 366 104 370 124"/>
+  <path d="M132 152C128 110 134 58 147 14C168 27 188 44 200 60C220 54 240 54 260 60C272 44 292 27 313 14C326 58 332 110 328 152C326 194 288 218 230 218C172 218 134 194 132 152Z" fill="#17120d"/>
+  <path d="M155 44C168 53 179 63 187 74C173 78 161 87 153 99C151 79 152 60 155 44ZM305 44C292 53 281 63 273 74C287 78 299 87 307 99C309 79 308 60 305 44Z" fill="#40322a"/>
+  <path class="whiskers" d="M140 158Q104 146 72 148M139 167Q104 164 74 176M320 158Q356 146 388 148M321 167Q356 164 386 176"/>
+  <g class="eye"><ellipse cx="189" cy="130" rx="26" ry="24" fill="#e6e069"/><g class="pupil"><ellipse cx="189" cy="130" rx="10" ry="18"/><circle cx="194" cy="122" r="4" fill="#fff"/></g></g>
+  <g class="eye"><ellipse cx="271" cy="130" rx="26" ry="24" fill="#e6e069"/><g class="pupil"><ellipse cx="271" cy="130" rx="10" ry="18"/><circle cx="276" cy="122" r="4" fill="#fff"/></g></g>
+  <path d="M222 158h16q1 0 .4 1l-7 8q-1.400 1.400-2.800 0l-7-8q-.6-1 .4-1Z" fill="#b8796a"/>
+</svg>
+<div class="pass">
+  <svg class="paws" viewBox="0 -8 460 52" aria-hidden="true">
+    <path d="M112 8C112-2 118-7 128-7H162V18A25 23 0 0 1 112 18ZM298-7H332C342-7 348-2 348 8V18A25 23 0 0 1 298 18Z" fill="#17120d"/>
+    <path d="M129 38V25M145 38V25M315 38V25M331 38V25" stroke="#5a4a3e" stroke-width="2" stroke-linecap="round"/>
+  </svg>
+  <div class="face">
+    <svg class="stamp" viewBox="0 0 120 120" aria-hidden="true">
+      <defs><path id="ring" d="M60 60m-43 0a43 43 0 1 1 86 0a43 43 0 1 1-86 0"/></defs>
+      <g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="57" stroke-width="2.500"/><circle cx="60" cy="60" r="37" stroke-width="1.200"/></g>
+      <text><textPath href="#ring" textLength="264">LAISSEZ-PASSER · CURIOSITYCAT · </textPath></text>
+      <path d="M43 45.500q8 4 12 9.500q5-1.500 10 0q4-5.500 12-9.500q4 12 3 23c-1.500 9-9 14-20 14s-18.500-5-20-14q-1-11 3-23Z" fill="currentColor"/>
+    </svg>
+    <h1{{if not .Home}} class="long"{{end}}>{{.Title}}</h1>
+    {{if .Home}}
+    <p class="lead">An ordinary little site. Before it answered, it asked curiositycat about you.</p>
+    <dl>
+      <div><dt>Good until</dt><dd>{{or .Until "no pass needed"}}</dd></div>
+      <div><dt>Cookie</dt><dd>{{.Cookie}}{{with .Domain}}<small>for all of {{.}}</small>{{end}}</dd></div>
+      <div><dt>Difficulty</dt><dd>{{or .Difficulty "the usual"}}</dd></div>
+    </dl>
+    {{else}}
+    <p class="lead">{{.Says}} <code>{{.What}}</code></p>
+    {{end}}
+  </div>
+  <div class="stub" id="end">
+    <form class="tear" method="post" action="/forget?to={{.Back}}"><p>Then the cat asks again.</p><button>Tear up my pass</button></form>
+  </div>
+</div>
+{{if .Home}}
+<div class="try">
+  <section><h2>Wander off</h2>
+    <a href="/page/1?from=home#end">/page/1?from=home#end</a>
+    <p>Tear up the pass there. The challenge brings you back to this very address.</p></section>
+  <section><h2>Send a word</h2>
+    <form class="row" method="post" action="/form"><input name="word" value="bonjour" aria-label="A word to send"><button>Send</button></form>
+    <p>Tear up the pass in another tab first. The word still arrives.</p></section>
+  <section><h2>Come in disguise</h2>
+    <code>curl -i -A 'Mozilla/5.0' {{.URL}}</code>
+    <p>It says it is a browser: 403, and the challenge.</p></section>
+  <section><h2>Give your name</h2>
+    <code>curl -i -A 'Mozilla/5.0 (compatible; SomeBot/1.0)' {{.URL}}</code>
+    <p>It says it is a bot: 200, and the page.</p></section>
+</div>
+{{else}}
+<a class="home" href="/">Back to the start</a>
+{{end}}
+</main>
+<script>
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The cat watches.
+  const pupils = [...document.querySelectorAll(".pupil")];
+  addEventListener("pointermove", ({ clientX, clientY }) => {
+    for (const pupil of pupils) {
+      const eye = pupil.parentNode.getBoundingClientRect();
+      const x = clientX - eye.x - eye.width / 2, y = clientY - eye.y - eye.height / 2;
+      const far = Math.hypot(x, y) || 1, reach = Math.min(1, far / 160);
+      pupil.setAttribute("transform", `translate(${(x / far) * 13 * reach} ${(y / far) * 5 * reach})`);
+    }
+  });
+  document.querySelector(".tear").addEventListener("submit", (event) => {
+    if (still) return;
+    event.preventDefault();
+    document.querySelector(".pass").classList.add("torn");
+    setTimeout(() => event.target.submit(), 430);
+  });
+  // Coming back with the back button finds it whole.
+  addEventListener("pageshow", () => document.querySelector(".pass").classList.remove("torn"));
+</script>
+</body>
+</html>

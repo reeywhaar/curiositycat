@@ -1,0 +1,6 @@
+private
+
+# A local build without -o.
+/curiositycat
+
+.DS_Store

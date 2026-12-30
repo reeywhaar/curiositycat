@@ -1,0 +1,46 @@
+# curiositycat, built from this checkout, and a small site that asks it about every request. See
+# dev/README.md.
+#
+#   ./scripts/run_dev.sh
+name: curiositycat-dev
+
+services:
+  # What a browser opens. It has the middleware of dev/site/guard.go around its pages.
+  site:
+    image: curiositycat-dev/site
+    build:
+      context: .
+      dockerfile: dev/site/Dockerfile
+    depends_on:
+      curiositycat:
+        condition: service_healthy
+    environment:
+      CHECK_URL: http://curiositycat/check
+      # How the site wants its visitors challenged, which it sends with every check. Empty is
+      # curiositycat's own.
+      CHALLENGE_DIFFICULTY: ${DEV_DIFFICULTY:-}
+      CHALLENGE_TEXT: ${DEV_TEXT:-}
+      CHALLENGE_COOKIE: ${DEV_COOKIE:-}
+      CHALLENGE_COOKIE_DOMAIN: ${DEV_COOKIE_DOMAIN:-}
+    ports:
+      - "127.0.0.1:${DEV_PORT:-8080}:80"
+    networks: [dev]
+
+  # Reached by the site alone: nothing is published.
+  curiositycat:
+    image: curiositycat-dev/curiositycat
+    build:
+      context: .
+    environment:
+      CURIOSITYCAT_LOG_LEVEL: debug
+      # Signs the challenges and the passes. scripts/run_dev.sh makes one up for each run.
+      CURIOSITYCAT_KEY: ${CURIOSITYCAT_KEY:-}
+    healthcheck:
+      test: ["CMD", "curiositycat", "healthcheck"]
+      interval: 30s
+      start_period: 10s
+      start_interval: 1s
+    networks: [dev]
+
+networks:
+  dev:
