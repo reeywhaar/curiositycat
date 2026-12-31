@@ -45,10 +45,16 @@ func otherVisitors() map[string]Visitor {
 }
 
 func TestASolvedChallengeIsAccepted(t *testing.T) {
-	k, _ := keeper()
+	k, clk := keeper()
+	clk.at = clk.at.Add(345 * time.Millisecond)
 	c := k.Challenge(visitor, 8)
-	if err := k.Solve(visitor, c, solve(t, c, 8)); err != nil {
+	clk.at = clk.at.Add(6667 * time.Millisecond)
+	took, err := k.Solve(visitor, c, solve(t, c, 8))
+	if err != nil {
 		t.Errorf("a solution was refused: %v", err)
+	}
+	if took != 6667*time.Millisecond {
+		t.Errorf("it took %s, want 6.667s", took)
 	}
 }
 
@@ -58,7 +64,7 @@ func TestAnAnswerIsRefused(t *testing.T) {
 	nonce := solve(t, c, 8)
 
 	for name, v := range otherVisitors() {
-		if err := k.Solve(v, c, nonce); !errors.Is(err, ErrForged) {
+		if _, err := k.Solve(v, c, nonce); !errors.Is(err, ErrForged) {
 			t.Errorf("from %s: %v", name, err)
 		}
 	}
@@ -77,25 +83,25 @@ func TestAnAnswerIsRefused(t *testing.T) {
 		"one more than wanted": nonce + "," + first,
 		"far too much":         strings.Repeat("0,", 1<<20),
 	} {
-		if err := k.Solve(visitor, c, nonces); !errors.Is(err, ErrUnsolved) {
+		if _, err := k.Solve(visitor, c, nonces); !errors.Is(err, ErrUnsolved) {
 			t.Errorf("with %s: %v", name, err)
 		}
 	}
 
 	// The difficulty is in the challenge, where the visitor could write an easier one.
 	easier := strings.Replace(c, ".8.", ".1.", 1)
-	if err := k.Solve(visitor, easier, solve(t, easier, 1)); !errors.Is(err, ErrForged) {
+	if _, err := k.Solve(visitor, easier, solve(t, easier, 1)); !errors.Is(err, ErrForged) {
 		t.Errorf("with the difficulty lowered: %v", err)
 	}
 
 	for _, junk := range []string{"", ".", "..", "...", "1.1.1", c + "0"} {
-		if err := k.Solve(visitor, junk, nonce); !errors.Is(err, ErrForged) {
+		if _, err := k.Solve(visitor, junk, nonce); !errors.Is(err, ErrForged) {
 			t.Errorf("challenge %q: %v", junk, err)
 		}
 	}
 
 	clk.at = clk.at.Add(challengeTTL)
-	if err := k.Solve(visitor, c, nonce); !errors.Is(err, ErrExpired) {
+	if _, err := k.Solve(visitor, c, nonce); !errors.Is(err, ErrExpired) {
 		t.Errorf("too late: %v", err)
 	}
 }

@@ -88,42 +88,49 @@ func NewKeeper(key []byte, passTTL time.Duration, now func() time.Time) *Keeper 
 func (k *Keeper) PassTTL() time.Duration { return k.passTTL }
 
 // Challenge is "expiry.difficulty.signature". The difficulty is in it, and signed, so an answer is
-// held to what was asked, whatever is being asked by then.
+// held to what was asked, whatever is being asked by then. The expiry is in milliseconds, unlike a
+// pass's, since it also tells how long the answer took.
 func (k *Keeper) Challenge(v Visitor, difficulty int) string {
-	expiry := strconv.FormatInt(k.now().Add(challengeTTL).Unix(), 10)
+	expiry := strconv.FormatInt(k.now().Add(challengeTTL).UnixMilli(), 10)
 	zeroes := strconv.Itoa(difficulty)
 	return expiry + "." + zeroes + "." + k.sign(v, "challenge", expiry, zeroes)
 }
 
-// Solve checks an answer, its nonces split by commas, and is nil when it earns a pass.
-func (k *Keeper) Solve(v Visitor, challenge, nonces string) error {
+// Solve checks an answer, its nonces split by commas. Without an error it earns a pass, and took is
+// the time since the challenge was made.
+func (k *Keeper) Solve(v Visitor, challenge, nonces string) (took time.Duration, err error) {
 	expiry, rest, _ := strings.Cut(challenge, ".")
 	difficulty, signature, _ := strings.Cut(rest, ".")
 	if !k.signed(signature, v, "challenge", expiry, difficulty) {
-		return ErrForged
+		return 0, ErrForged
 	}
-	if k.expired(expiry) {
-		return ErrExpired
+	until, err := strconv.ParseInt(expiry, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("read the expiry of a challenge that was signed: %w", err)
+	}
+	left := time.UnixMilli(until).Sub(k.now())
+	if left <= 0 {
+		return 0, ErrExpired
 	}
 	want, err := strconv.Atoi(difficulty)
 	if err != nil {
-		return fmt.Errorf("read the difficulty of a challenge that was signed: %w", err)
+		return 0, fmt.Errorf("read the difficulty of a challenge that was signed: %w", err)
 	}
 	// Bounded before it is split, since the visitor chose its length.
 	if len(nonces) > Solutions*(maxNonce+1) {
-		return ErrUnsolved
+		return 0, ErrUnsolved
 	}
 	seen := map[string]bool{}
 	for nonce := range strings.SplitSeq(nonces, ",") {
 		if seen[nonce] || len(nonce) > maxNonce || Zeroes(challenge, nonce) < want {
-			return ErrUnsolved
+			return 0, ErrUnsolved
 		}
 		seen[nonce] = true
 	}
 	if len(seen) != Solutions {
-		return ErrUnsolved
+		return 0, ErrUnsolved
 	}
-	return nil
+	return challengeTTL - left, nil
 }
 
 // Zeroes is how many zero bits sha256("challenge:nonce") begins with, counting no further than

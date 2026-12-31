@@ -58,11 +58,12 @@ JSON lines on stdout.
 | message | level | |
 | --- | --- | --- |
 | `challenged` | info | Somebody got the page |
-| `solved` | info | Somebody came back with the right answer |
+| `solved` | info | Somebody came back with the right answer, `tookMs` milliseconds after the page was sent. Loading the page counts too |
 | `refused` | warn | Somebody came back with a wrong one, and `why`. Info when it only took too long |
 | `passed` | debug | Somebody was let through, and `why` |
+| `bad request` | warn | A service sent something curiositycat cannot read, and got a `400`. `why` names the header, and `service` is its address |
 
-Each has `ip`, `host` and `ua`; `challenged` and `passed` have the `path`, without its query. An
+All but `bad request` have the visitor's `ip`, `host`, `path` without its query, and `ua`. An
 address that is challenged over and over and never solves is a crawler in disguise. One `passed` with
 `says it is a bot` gave its name, in `ua`, to be refused or limited by.
 

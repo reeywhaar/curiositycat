@@ -6,7 +6,7 @@ Find 16 different numbers that each make this hash begin with enough zero bits:
 sha256("<challenge>:<nonce>")
 ```
 
-A challenge is `expiry.difficulty.signature`: Unix seconds, the number of zero bits, and an
+A challenge is `expiry.difficulty.signature`: Unix milliseconds, the number of zero bits, and an
 HMAC-SHA256 in hex. A nonce is decimal, up to 16 digits. To check one by hand:
 
 ```sh

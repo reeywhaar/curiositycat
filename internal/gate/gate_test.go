@@ -113,6 +113,9 @@ func TestAVisitorSolvesOnceAndIsLetIn(t *testing.T) {
 
 	solved := s.ask("/articles?page=2", AnswerHeader, answerTo(challengeOf(t, first)))
 	want(t, solved, http.StatusOK, "solved")
+	if !regexp.MustCompile(`"msg":"solved".*"tookMs":[0-9]+}`).MatchString(s.log.String()) {
+		t.Errorf("how long it took is not logged: %s", s.log.String())
+	}
 	if cc := solved.Header.Get("Cache-Control"); cc != "no-store" {
 		t.Errorf("the pass may be cached: %q", cc)
 	}
@@ -218,6 +221,22 @@ func TestACheckIsAPost(t *testing.T) {
 	newSite(t).h.ServeHTTP(w, httptest.NewRequest("GET", "/check", nil))
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("a GET got %d", w.Code)
+	}
+}
+
+func TestAServiceThatAsksWronglyIsLogged(t *testing.T) {
+	for name, headers := range map[string][]string{
+		"X-Forwarded-Uri": {"X-Forwarded-Uri", ""},
+		DifficultyHeader:  {DifficultyHeader, "hard"},
+	} {
+		s := newSite(t)
+		want(t, s.ask("/", headers...), http.StatusBadRequest, "")
+		line := s.log.String()
+		for _, part := range []string{`"level":"WARN","msg":"bad request"`, name, `"service":"172.18.0.5:41000"`, `"host":"example.com"`} {
+			if !strings.Contains(line, part) {
+				t.Errorf("%s: no %s in %q", name, part, line)
+			}
+		}
 	}
 }
 

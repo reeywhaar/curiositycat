@@ -63,12 +63,12 @@ func (g *gate) check(w http.ResponseWriter, r *http.Request) {
 	uri := r.Header.Get("X-Forwarded-Uri")
 	if uri == "" {
 		// Loud, because the quiet version seems to work, and hides robots.txt behind a challenge.
-		http.Error(w, "X-Forwarded-Uri is missing: it names what the visitor asked for", http.StatusBadRequest)
+		g.badRequest(w, r, "X-Forwarded-Uri is missing: it names what the visitor asked for")
 		return
 	}
 	how, err := g.howOf(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		g.badRequest(w, r, err.Error())
 		return
 	}
 	// One that does not parse is still a page somebody asked for, and none of the special ones.
@@ -84,9 +84,9 @@ func (g *gate) check(w http.ResponseWriter, r *http.Request) {
 
 	if answer := r.Header.Get(AnswerHeader); answer != "" {
 		challenge, nonces, _ := strings.Cut(answer, ":")
-		err := g.Keeper.Solve(v, challenge, nonces)
+		took, err := g.Keeper.Solve(v, challenge, nonces)
 		if err == nil {
-			log.Info("solved")
+			log.Info("solved", "tookMs", took.Milliseconds())
 			if d := how.cookie.domain; d != "" && v.Site != d {
 				log.Warn("the cookie is for this host alone, which is not in the domain asked for", "domain", d)
 			}
@@ -114,6 +114,13 @@ func (g *gate) check(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusForbidden)
 	how.writePage(w, g.Keeper.Challenge(v, how.difficulty))
+}
+
+// badRequest answers a service that asked wrongly. It lets its visitors through meanwhile, and may keep
+// the reason to itself, so it is logged here too, with the service's own address.
+func (g *gate) badRequest(w http.ResponseWriter, r *http.Request, why string) {
+	g.Log.Warn("bad request", "why", why, "service", r.RemoteAddr, "host", r.Header.Get("X-Forwarded-Host"))
+	http.Error(w, why, http.StatusBadRequest)
 }
 
 // passes says why a request is let through, or nothing when it is not.

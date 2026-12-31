@@ -45,7 +45,7 @@ func TestThePageSolvesWhatTheServerAccepts(t *testing.T) {
 			t.Fatalf("%+v: %v\n%s", c, err, out)
 		}
 		nonces := string(out)
-		if err := k.Solve(v, challenge, nonces); err != nil {
+		if _, err := k.Solve(v, challenge, nonces); err != nil {
 			t.Errorf("%+v: the page answered %q: %v", c, nonces, err)
 		}
 	}
